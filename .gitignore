@@ -1,0 +1,10 @@
+# Built by build.sh
+Maitry.app/
+
+# macOS
+.DS_Store
+
+# Personal data, in case it is ever copied here
+memory.md
+notes.json
+reminders.json
