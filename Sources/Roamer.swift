@@ -9,6 +9,8 @@ final class Roamer {
     var onMoved: (() -> Void)?
     /// Treats and toys come before her own plans. Returns false when there are none.
     var play: ((CGFloat) -> Bool)?
+    /// Asked before each new plan. Returns true when she has somewhere better to go, such as the Christmas tree.
+    var outing: (() -> Bool)?
 
     private var remaining: CGFloat = 3   // seconds left in the current routine
     private var targetX: CGFloat?
@@ -118,6 +120,7 @@ final class Roamer {
     }
 
     private func next() {
+        if outing?() == true { satStill = false; return }
         // She is a roamer: after sitting still she always moves on.
         let roll = Int.random(in: 0..<(satStill ? 70 : 100))
         satStill = roll >= 70

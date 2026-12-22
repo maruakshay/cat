@@ -12,6 +12,7 @@ naps, answers questions through Ollama or Claude, and reminds you to look after 
 - Runs Pomodoro timers, reminders and sticky notes
 - Teaches you a topic step by step
 - Eats treats, chases yarn and hunts a laser dot
+- Gets a Christmas tree and snow in December, with baubles to steal and snowballs to smash
 - Remembers what you tell her, in a file you can read and edit
 - Reminds you to sit up, rest your eyes and take breaks, if you turn on the camera
 
@@ -71,11 +72,21 @@ To make her bigger or smaller, change `pixel` at the top of `Sources/CatView.swi
 | `here's a fish`, `have some chicken`, `treat` | Drops a treat. She runs over, eats it and purrs. |
 | `let's play` | Drops a yarn ball that she chases and bats. Grab it and throw it for her. |
 | `laser` | A red dot follows your mouse along the bottom, and she stalks and pounces on it for 30 seconds. `stop playing` ends a game. |
+| `snowball`, `let's play in the snow` | Drops a snowball. She smashes it after a few hits, and a new one drops. |
+| `shake the tree` | She runs to the Christmas tree, leaps at it and chases the bauble that falls out. |
+| `let it snow`, `stop the snow` | Shows or hides the tree and the snow. |
 
 You can also pet her: rub the pointer back and forth over her. By herself she also gets the zoomies and practices her pounce.
 
 The chat buttons and the right-click menu do the same. Reminders need Maitry to be running. If she was closed, she tells
 you when she next starts. Reminders and notes are saved next to `memory.md`.
+
+## Christmas
+
+From 1 December to 6 January a tree stands at the bottom of your screen and it snows. Maitry sinks into the snow, leaves
+paw prints that slowly fill up, and now and then goes for the tree by herself. Click the tree to shake a bauble loose, or drag it to
+another place. To choose for yourself at any time of the year, right-click her and use **Christmas tree and snow**. If Reduce
+Motion is on in System Settings, no flakes fall.
 
 ## Brains
 
@@ -111,6 +122,7 @@ mostly closed, repeated yawns, and 45 minutes without a break. It learns your no
     "$CAT" --drive /tmp                        # runs the real app through a chat and a stroll
     "$CAT" --drive /tmp tools                  # the same for timers, reminders, notes and lessons
     "$CAT" --drive /tmp play                   # the same for treats and toys
+    "$CAT" --drive /tmp winter                 # the same for the tree and the snow
     "$CAT" --sounds /tmp                       # every sound, as WAV files
     "$CAT" --learn ollama:gemma4:e4b /tmp/m.md "i have a dog" "?what pet do i have"
     "$CAT" --ask ollama:gemma4:e4b "hello"     # ask a model from the command line

@@ -7,6 +7,7 @@ enum Command: Equatable {
     case note(String)
     case teach(String), endLesson
     case treat(Treat?), play(laser: Bool), stopPlaying
+    case snowball, shakeTree, winter(Bool)
 
     static func parse(_ message: String) -> Command? {
         var text = message.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -45,6 +46,13 @@ enum Command: Equatable {
         if has(lets + #"(the |a |your |my )?laser( pointer)?"# + end) { return .play(laser: true) }
         if has(#"^(let['’]?s |wanna |want to |do you want to )?(play( time| with (me|you))?( a game)?|playtime)"# + end)
             || has(lets + #"(with )?(the |a |your )?(yarn( ball)?|ball( of yarn)?|toy)"# + end) { return .play(laser: false) }
+
+        if has(lets + #"(with )?(the |a |some |your )?(snow ?balls?( fight)?|snow fight)"# + end)
+            || has(#"^(let['’]?s |wanna |want to |do you want to |go )*play( with me)? (in|with) (the )?snow"# + end) { return .snowball }
+        if has(#"^(shake|hit|bat|attack|climb|jump (at|on)|go to|play with) (the |your |my )?((christmas|xmas) )?tree"# + end) { return .shakeTree }
+        let decorations = #"( (the|a|some|your))?( (snow|snowing|snowfall|((christmas|xmas) )?(tree|decorations?)|christmas|xmas))( and (the |a )?(snow|tree))?"#
+        if has("^(turn off|stop|hide|remove|take down|no more)" + decorations + end) { return .winter(false) }
+        if has("^let it snow" + end) || has("^(turn on|start|show|add|put up|bring back)" + decorations + end) { return .winter(true) }
 
         if has(#"^(stop|end|finish|quit) (the |this )?(lesson|teaching|class)\W*$"#) { return .endLesson }
         if let found = text.matches(#"^((i want to|i wanna|i need to|help me|make me|help me to) (understand|learn)|teach me)( about| more about)?\s+"#) {

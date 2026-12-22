@@ -2,7 +2,7 @@ import CoreGraphics
 
 /// The whole palette.
 enum Ink: UInt8, CaseIterable {
-    case clear, outline, edge, fur, light, dark, black, earPink, yellow, paleYellow, amber, white, nose, line, mouth, tongue, whisker, heart, blue, paleBlue, brown, tan, shadow
+    case clear, outline, edge, fur, light, dark, black, earPink, yellow, paleYellow, amber, white, nose, line, mouth, tongue, whisker, heart, blue, paleBlue, brown, tan, pine, green, leaf, snow, shadow
 
     var rgba: (UInt8, UInt8, UInt8, UInt8) {
         func hex(_ v: Int) -> (UInt8, UInt8, UInt8, UInt8) { (UInt8(v >> 16 & 255), UInt8(v >> 8 & 255), UInt8(v & 255), 255) }
@@ -29,6 +29,10 @@ enum Ink: UInt8, CaseIterable {
         case .paleBlue: return hex(0x8fd0f5)
         case .brown: return hex(0xb5651d)
         case .tan: return hex(0xe8a65a)
+        case .pine: return hex(0x0f4a32)
+        case .green: return hex(0x1b7045)
+        case .leaf: return hex(0x3a9a55)
+        case .snow: return hex(0xdcebf7)
         case .shadow: return (0, 0, 0, 70)
         }
     }
@@ -38,7 +42,13 @@ struct PixelCanvas {
     static let width = 65, height = 62
     typealias Mask = (Int, Int) -> Bool
 
-    private var cells = [Ink](repeating: .clear, count: width * height)
+    let width: Int, height: Int
+    private var cells: [Ink]
+    init(width: Int = Self.width, height: Int = Self.height) {
+        self.width = width
+        self.height = height
+        cells = [Ink](repeating: .clear, count: width * height)
+    }
     var offsetY = 0
     /// Slides columns up or down around `origin`, which reads as a tilt.
     var shear: (origin: Int, slope: CGFloat)?
@@ -46,11 +56,11 @@ struct PixelCanvas {
     mutating func set(_ x: Int, _ y: Int, _ ink: Ink) {
         var y = y + offsetY
         if let shear { y += Int((CGFloat(x - shear.origin) * shear.slope).rounded()) }
-        guard (0..<Self.width).contains(x), (0..<Self.height).contains(y) else { return }
-        cells[y * Self.width + x] = ink
+        guard (0..<width).contains(x), (0..<height).contains(y) else { return }
+        cells[y * width + x] = ink
     }
     private func get(_ x: Int, _ y: Int) -> Ink {
-        (0..<Self.width).contains(x) && (0..<Self.height).contains(y) ? cells[y * Self.width + x] : .clear
+        (0..<width).contains(x) && (0..<height).contains(y) ? cells[y * width + x] : .clear
     }
 
     /// Stable pseudo-random value in 0..<1, so the fur does not flicker.
@@ -88,17 +98,17 @@ struct PixelCanvas {
 
     /// Fills a shape with fur: a dark edge, light tufts near the top and darker tufts near the bottom.
     mutating func fur(_ mask: Mask, seed: Int, dark: Bool = false) {
-        var inside = [Bool](repeating: false, count: Self.width * Self.height)
-        var minX = Self.width, top = Self.height, bottom = 0
-        for y in 0..<Self.height { for x in 0..<Self.width where mask(x, y) {
-            inside[y * Self.width + x] = true
+        var inside = [Bool](repeating: false, count: width * height)
+        var minX = width, top = height, bottom = 0
+        for y in 0..<height { for x in 0..<width where mask(x, y) {
+            inside[y * width + x] = true
             minX = min(minX, x); top = min(top, y); bottom = max(bottom, y)
         } }
         func has(_ x: Int, _ y: Int) -> Bool {
-            (0..<Self.width).contains(x) && (0..<Self.height).contains(y) && inside[y * Self.width + x]
+            (0..<width).contains(x) && (0..<height).contains(y) && inside[y * width + x]
         }
         guard top <= bottom else { return }
-        for y in top...bottom { for x in minX..<Self.width where has(x, y) {
+        for y in top...bottom { for x in minX..<width where has(x, y) {
             if !has(x - 1, y) || !has(x + 1, y) || !has(x, y - 1) || !has(x, y + 1) { set(x, y, .edge); continue }
             let depth = CGFloat(y - top) / CGFloat(max(bottom - top, 1))
             // Tufts are two pixels tall, so they read as strands.
@@ -144,14 +154,14 @@ struct PixelCanvas {
     /// Surrounds everything drawn so far with a one-pixel outline.
     mutating func outline() {
         let before = self
-        for y in 0..<Self.height { for x in 0..<Self.width where before.get(x, y) == .clear {
+        for y in 0..<height { for x in 0..<width where before.get(x, y) == .clear {
             if before.get(x - 1, y) != .clear || before.get(x + 1, y) != .clear || before.get(x, y - 1) != .clear || before.get(x, y + 1) != .clear {
-                cells[y * Self.width + x] = .outline
+                cells[y * width + x] = .outline
             }
         } }
     }
     mutating func mirror() {
-        for y in 0..<Self.height { cells[y * Self.width..<(y + 1) * Self.width].reverse() }
+        for y in 0..<height { cells[y * width..<(y + 1) * width].reverse() }
     }
     mutating func shadow(from x0: Int, to x1: Int) {
         for x in x0...x1 {
@@ -168,8 +178,8 @@ struct PixelCanvas {
             bytes += [c.0, c.1, c.2, c.3]   // the only see-through ink is black, so this is already premultiplied
         }
         guard let data = CFDataCreate(nil, bytes, bytes.count), let provider = CGDataProvider(data: data) else { return nil }
-        return CGImage(width: Self.width, height: Self.height, bitsPerComponent: 8, bitsPerPixel: 32,
-                       bytesPerRow: Self.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }

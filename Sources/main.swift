@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastUsed = Date()
     private var roamer: Roamer!
     private var toys: ToyBox!
+    private var winter: Winter!
     private let watcher = Watcher()
     private let speech = SpeechPanel()
     private let sounds = SoundBox()
@@ -54,7 +55,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toys = ToyBox(cat: cat, roamer: roamer)
         toys.takesMouse = driveFolder == nil
         roamer.play = { [weak self] in self?.toys.direct($0) ?? false }
-        cat.onStep = { [weak self] in self?.toys.step($0); self?.roamer.step($0) }
+        winter = Winter(cat: cat, area: { [weak self] in self?.roamer.area ?? .zero })
+        winter.takesMouse = driveFolder == nil
+        winter.onTreeClicked = { [weak self] in self?.shakeTree() }
+        toys.winter = winter
+        roamer.outing = { [weak self] in
+            guard let self, self.winter.isShown, Int.random(in: 0..<7) == 0 else { return false }
+            self.toys.visitTree()
+            return true
+        }
+        cat.onStep = { [weak self] in
+            guard let self else { return }
+            self.toys.step($0)
+            self.roamer.step($0)
+            self.winter.step($0, balls: [self.toys.toy].compactMap { $0 }.filter { $0.kind.isBall && !$0.isHeld }.map(\.spot))
+        }
+        if driveFolder == nil { decorate() }
         cat.onPetted = { [weak self] in self?.petted() }
         cat.onSound = { [weak self] in self?.sounds.play($0) }
         chat.onFailure = { [weak self] in self?.sounds.play(.sadMeow) }
@@ -255,6 +271,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             startPlaying(laser ? .laser : .yarn)
             closeChatSoon()
             return (laser ? "The red dot! Move your mouse along, I'll get it this time." : "Yarn! You can grab it and throw it for me.", .happy)
+        case .snowball:
+            startPlaying(.snowball)
+            closeChatSoon()
+            return ("Snowball! Throw it, I'll smash it to bits.", .happy)
+        case .shakeTree:
+            if !winter.isShown { setWinter(true) }
+            makeRoomToPlay()
+            toys.visitTree()
+            closeChatSoon()
+            return ("Hehe. One of those shiny balls is mine.", .happy)
+        case .winter(let on):
+            setWinter(on)
+            return on ? ("Snow! And a tree! For me?", .love) : ("Okay, I packed up the tree and swept the snow.", .neutral)
         case .stopPlaying:
             let wasPlaying = toys.isPlaying
             toys.stop()
@@ -297,6 +326,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func playYarn() { if chatPanel.isVisible && !chat.busy { hideChat() }; startPlaying(.yarn) }
     @objc private func playLaser() { if chatPanel.isVisible && !chat.busy { hideChat() }; startPlaying(.laser) }
+    @objc private func playSnowball() { if chatPanel.isVisible && !chat.busy { hideChat() }; startPlaying(.snowball) }
+    private func shakeTree() { makeRoomToPlay(); toys.shakeTree() }
+    @objc private func toggleWinter() { setWinter(!winter.isShown) }
+
+    /// Your own choice counts. Without one, the tree and the snow come and go with the season.
+    private func setWinter(_ on: Bool) {
+        if driveFolder == nil { UserDefaults.standard.set(on, forKey: "winter") }
+        if on { winter.show() } else { winter.hide() }
+    }
+    private func decorate() {
+        let on = UserDefaults.standard.object(forKey: "winter") as? Bool ?? Winter.isSeason()
+        guard on != winter.isShown else { return }
+        if on { winter.show() } else { winter.hide() }
+    }
     @objc private func stopPlaying() { toys.stop() }
 
     private func remind(_ task: String, _ when: When) -> (text: String, mood: Mood) {
@@ -308,6 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func tick() {
         pomodoro.tick()
         showClock()
+        if driveFolder == nil { decorate() }
         for item in reminders.takeDue() {
             let late = Date().timeIntervalSince(item.date) > 120
             announcements.append(("Reminder: \(item.text)" + (late ? " (this was for \(item.date.formatted(date: .abbreviated, time: .shortened)))" : ""), .surprised))
@@ -404,7 +448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         for (title, items) in [("Give a treat", Treat.allCases.map { ($0.rawValue.capitalized, #selector(giveTreat), $0.rawValue as String?) }),
-                               ("Play", [("Yarn ball", #selector(playYarn), nil), ("Laser pointer", #selector(playLaser), nil)]
+                               ("Play", [("Yarn ball", #selector(playYarn), nil), ("Laser pointer", #selector(playLaser), nil), ("Snowball", #selector(playSnowball), nil)]
                                 + (toys.isPlaying ? [("Stop playing", #selector(stopPlaying), nil)] : []))] {
             let list = NSMenu()
             list.autoenablesItems = false
@@ -434,6 +478,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.items.last?.state = chat.memory.isOn ? .on : .off
         add("Open memory.md", #selector(openMemory))
         menu.addItem(.separator())
+        add("Christmas tree and snow", #selector(toggleWinter))
+        menu.items.last?.state = winter.isShown ? .on : .off
         add("Sound effects", #selector(toggleSound))
         menu.items.last?.state = sounds.isOn ? .on : .off
         add("Watch over me (camera)", #selector(toggleWatching))
@@ -580,6 +626,58 @@ extension AppDelegate {
             cat.mood = .neutral
             for i in 0..<6 { cat.stroke(x: i % 2 == 0 ? 90 : 40, at: Double(i) * 0.2) }
             check("petting makes her purr", cat.mood == .love)
+            NSApp.terminate(nil)
+            return
+        }
+        if drivePart == "winter" {
+            /// Everything in the snow around `x`, on a plain wall.
+            func scene(_ name: String, around x: CGFloat) {
+                let frame = NSRect(x: x - 260, y: roamer.area.minY, width: 520, height: 300)
+                let image = NSImage(size: frame.size)
+                image.lockFocus()
+                NSColor(red: 0.45, green: 0.6, blue: 0.62, alpha: 1).setFill()
+                NSRect(origin: .zero, size: image.size).fill()
+                if let g = NSGraphicsContext.current?.cgContext, let sky = winter.sky {
+                    g.saveGState()
+                    g.translateBy(x: sky.frame.minX - frame.minX, y: 0)
+                    sky.contentView?.layer?.render(in: g)
+                    g.restoreGState()
+                }
+                for window in [winter.tree, catWindow, toys.toy, winter.ground].compactMap({ $0 as NSWindow? }) {
+                    guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    rep.draw(in: window.frame.offsetBy(dx: -frame.minX, dy: -frame.minY), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+                }
+                image.unlockFocus()
+                if let data = image.tiffRepresentation { try? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/winter-\(name).png")) }
+            }
+            func until(_ seconds: Double, _ done: () -> Bool) async -> Bool {
+                for _ in 0..<Int(seconds * 50) { if done() { return true }; await wait(0.02) }
+                return done()
+            }
+            check("no decorations at first", !winter.isShown)
+            _ = respond(to: "let it snow")
+            check("puts up the tree and the snow", winter.isShown)
+            await wait(1.5)
+            scene("tree", around: winter.treeX!)
+            let start = catWindow.frame.midX
+            check("sits in the snow", winter.snowDepth(at: start) < 3, "\(winter.snowDepth(at: start))")
+            _ = respond(to: "shake the tree")
+            check("runs through the snow", await until(3, { cat.activity == .running && abs(catWindow.frame.midX - start) > 150 }))
+            scene("running", around: catWindow.frame.midX)
+            check("leaves paw prints", (0..<60).contains { winter.snowDepth(at: catWindow.frame.midX + 40 + CGFloat($0) * 2) < 3 })
+            check("leaps at the tree", await until(12, { roamer.isInAir }))
+            check("knocks a bauble down", await until(3, { toys.toy?.kind == .bauble }))
+            await wait(0.12)
+            scene("bauble", around: winter.treeX!)
+            check("bats the bauble", await until(14, { toys.catches > 0 }), "\(toys.catches)")
+            startPlaying(.snowball)
+            let first = toys.toy
+            check("smashes a snowball, and a new one drops", await until(40, { toys.toy !== first && toys.toy?.kind == .snowball }))
+            await wait(0.15)
+            scene("snowball", around: catWindow.frame.midX)
+            _ = respond(to: "stop the snow")
+            check("clears everything away", !winter.isShown && winter.ground == nil)
             NSApp.terminate(nil)
             return
         }
@@ -772,7 +870,9 @@ func toolChecks() -> Bool {
         ("how do i treat a burn?", nil), ("do you like fish?", nil), ("let's play", .play(laser: false)), ("lets play!", .play(laser: false)),
         ("wanna play with me?", .play(laser: false)), ("throw the ball", .play(laser: false)), ("play with yarn", .play(laser: false)),
         ("laser", .play(laser: true)), ("chase the laser pointer", .play(laser: true)), ("stop playing", .stopPlaying),
-        ("play some music", nil), ("how do lasers work", nil), ("i play cricket", nil), ("explain this joke", nil), ("stop lesson", .endLesson), ("im so tired", nil)]
+        ("play some music", nil), ("how do lasers work", nil), ("i play cricket", nil), ("explain this joke", nil), ("stop lesson", .endLesson),
+        ("snowball", .snowball), ("throw a snowball!", .snowball), ("let's play in the snow", .snowball), ("shake the tree", .shakeTree), ("let it snow", .winter(true)),
+        ("stop the snow", .winter(false)), ("take down the christmas tree", .winter(false)), ("why is snow white?", nil), ("snow", nil), ("when is christmas", nil), ("im so tired", nil)]
     for (text, want) in commands { expect(text, String(describing: Command.parse(text)), String(describing: want)) }
 
     let timer = Pomodoro()
